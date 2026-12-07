@@ -1,5 +1,6 @@
 // Static contracts between the pieces of the project. Nothing here starts a server or a browser.
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { builtinModules } = require('module');
 
@@ -8,8 +9,9 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 const pkg = JSON.parse(read('package.json'));
 
-// Vendored third-party bundle (Socket.IO client): not our code, so never policed here.
-const VENDORED = ['src/desktop/ui/socket.io.js'];
+// Vendored third-party bundle (Socket.IO client): not our code, so it is pinned by hash instead of policed.
+const SOCKET_IO_BUNDLE = 'src/desktop/ui/socket.io.js';
+const VENDORED = [SOCKET_IO_BUNDLE];
 
 const walk = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
     const rel = `${dir}/${entry.name}`;
@@ -130,5 +132,14 @@ describe('dependencies', () => {
         const files = [...jsFiles('tests'), 'vite.config.js'];
         expect(imports(files).length).toBeGreaterThan(0);
         expect(undeclared(files, everything)).toEqual([]);
+    });
+});
+
+describe('vendored code', () => {
+    test('the Socket.IO client bundle in src/desktop/ui is identical to the pinned release', () => {
+        // Pin: change it only when deliberately upgrading the bundle (and socket.io-client in package.json with it).
+        const text = read(SOCKET_IO_BUNDLE).replace(/\r\n/g, '\n'); // tolerate core.autocrlf checkouts
+        const sha256 = crypto.createHash('sha256').update(text).digest('hex');
+        expect(sha256).toBe('72a57408c85583436488d4dc29231cbb9b805b6e9bec8c7a73a43ff7f21f6c95');
     });
 });
