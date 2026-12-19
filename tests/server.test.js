@@ -9,21 +9,15 @@ describe('Server Integration Tests', () => {
     let clientSocketDesktop;
     let clientSocketMobile;
     let sessionId;
+    let baseUrl;
 
     beforeAll((done) => {
-        // Server is already listening in index.js if run directly, but for tests we might want to ensure it's up?
-        // Actually index.js starts listening if require.main === module.
-        // So here we need to start it if not started or just use the exported server.
-        // But since index.js exports app and server and doesn't start if imported, we should start it here?
-        // Wait, the index.js logic says: if (require.main === module) server.listen...
-        // So when I require it, it WON'T listen. I need to listen manually.
-        if (!server.listening) {
-            server.listen(config.port, config.host, () => {
-                done();
-            });
-        } else {
+        // index.js only listens when run directly. Listen on an ephemeral port (not config.port) so
+        // parallel test runs and a dev server on SERVER_PORT never collide.
+        server.listen(0, config.host, () => {
+            baseUrl = `http://${config.host}:${server.address().port}`;
             done();
-        }
+        });
     });
 
     afterAll((done) => {
@@ -65,8 +59,8 @@ describe('Server Integration Tests', () => {
             throw new Error("No session ID");
         }
 
-        clientSocketDesktop = new Client(`http://localhost:${config.port}`);
-        clientSocketMobile = new Client(`http://localhost:${config.port}`);
+        clientSocketDesktop = new Client(baseUrl);
+        clientSocketMobile = new Client(baseUrl);
 
         clientSocketDesktop.on('connect', () => {
             clientSocketDesktop.emit('register', { sessionId, role: 'desktop' });
@@ -114,7 +108,7 @@ describe('Server Integration Tests', () => {
     describe('hardening', () => {
         const sessionManager = require('../src/server/sessionManager');
         const connect = () => new Promise((resolve) => {
-            const c = new Client(`http://localhost:${config.port}`);
+            const c = new Client(baseUrl);
             c.on('connect', () => resolve(c));
         });
         const nextEvent = (c, ev, ms = 500) => new Promise((resolve) => {
